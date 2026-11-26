@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { findCandidates } from "./candidates";
 import { PRESETS, rankRoutes } from "./riskModel";
-import { sensitivityScale } from "./profile";
 
-export function useRoutePlanner(profile) {
+export function useRoutePlanner() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [pool, setPool] = useState([]); // every scored candidate
@@ -12,9 +11,10 @@ export function useRoutePlanner(profile) {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const inFlight = useRef(false);
 
   // Re-ranks instantly when the comfort level changes: no new API calls.
-  const routes = useMemo(() => rankRoutes(pool, PRESETS[comfort].lambda * sensitivityScale(profile)), [pool, comfort, profile]);
+  const routes = useMemo(() => rankRoutes(pool, PRESETS[comfort].lambda), [pool, comfort]);
 
   const setComfort = (key) => {
     setComfortKey(key);
@@ -22,15 +22,20 @@ export function useRoutePlanner(profile) {
   };
 
   async function findRoutes() {
+    if (inFlight.current) return;
     if (!from.trim() || !to.trim()) return setError("Enter a start and a destination.");
+    inFlight.current = true;
     setLoading(true);
     setError("");
     try {
-      setPool(await findCandidates(from, to, { lambda: PRESETS[comfort].lambda, onStatus: setStatus, profile }));
+      const candidates = await findCandidates(from, to, { onStatus: setStatus });
+      setPool(candidates);
       setSelected(0);
+      if (!candidates.length) setError("No routes were found for that trip.");
     } catch (e) {
       setError(String(e.message || e));
     } finally {
+      inFlight.current = false;
       setLoading(false);
       setStatus("");
     }

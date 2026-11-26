@@ -26,13 +26,3 @@ export async function startSensors(hz, onSample) {
   window.addEventListener("devicemotion", h);
   return () => window.removeEventListener("devicemotion", h);
 }
-
-export const getPosition = () =>
-  new Promise((res) => {
-    if (!navigator.geolocation) return res(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => res({ latitude: p.coords.latitude, longitude: p.coords.longitude, speed: p.coords.speed }),
-      () => res(null),
-      { maximumAge: 30000 }
-    );
-  });

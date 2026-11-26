@@ -1,7 +1,7 @@
 // Web: Maps JavaScript API DirectionsService (the REST API is blocked by CORS).
 import { loadGoogle } from "../web/loadGoogle";
 
-export async function fetchRoutes(from, to, { via = [], avoid = "", alternatives = false } = {}) {
+export async function fetchRoutes(from, to, { avoid = "", alternatives = false } = {}) {
   const g = await loadGoogle();
   const result = await new g.maps.DirectionsService().route({
     origin: from,
@@ -10,7 +10,6 @@ export async function fetchRoutes(from, to, { via = [], avoid = "", alternatives
     provideRouteAlternatives: alternatives,
     avoidHighways: avoid === "highways",
     avoidTolls: avoid === "tolls",
-    waypoints: via.map((v) => ({ location: { lat: v.latitude, lng: v.longitude }, stopover: false })),
   });
   return result.routes.map((r) => {
     const sec = r.legs.reduce((a, l) => a + l.duration.value, 0);

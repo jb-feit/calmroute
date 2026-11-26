@@ -1,18 +1,14 @@
 // iOS / Android: Directions REST API.
-// opts: { via: [{latitude, longitude}], avoid: "highways" | "tolls", alternatives: bool }
+// opts: { avoid: "highways" | "tolls", alternatives: bool }
 import { GOOGLE_KEY } from "../config";
 import { decodePolyline } from "./geo";
 
-export async function fetchRoutes(from, to, { via = [], avoid = "", alternatives = false } = {}) {
+export async function fetchRoutes(from, to, { avoid = "", alternatives = false } = {}) {
   let url =
     "https://maps.googleapis.com/maps/api/directions/json" +
     `?origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}`;
   if (alternatives) url += "&alternatives=true";
   if (avoid) url += `&avoid=${avoid}`;
-  // "via:" = pass through without stopping
-  if (via.length) {
-    url += "&waypoints=" + encodeURIComponent(via.map((v) => `via:${v.latitude},${v.longitude}`).join("|"));
-  }
   url += `&key=${GOOGLE_KEY}`;
 
   const data = await (await fetch(url)).json();

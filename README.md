@@ -1,31 +1,31 @@
 # CalmRoute
 
-Routes that avoid motion sickness, plus a live ride monitor. One Expo codebase for iOS, Android and web.
+CalmRoute plans routes and monitors motion using experimental trained models served by the backend API.
 
-## Setup
-1. Create a fresh Expo app, then copy this folder's contents over it (App.js, app.json, .env, src/):
-   npx create-expo-app calmroute
-   cd calmroute
-2. Install dependencies:
-   npx expo install react-native-maps react-native-web react-dom @expo/metro-runtime expo-sensors expo-haptics expo-location @react-native-async-storage/async-storage
-3. Google Cloud: enable Directions API, Elevation API, Maps JavaScript API, Maps SDK for Android, Maps SDK for iOS.
-4. Put your key in .env and in app.json (the native map SDKs need it written there).
-5. Run:
-   Web:    npx expo start --web
-   Phones: npx expo run:ios   /   npx expo run:android   (Expo Go will not work)
+## Run locally
 
-## Where your ML goes
-- Road risk: predictRisk() in src/core/riskModel.js
-- Live sensor risk: predictFromSensors() in src/core/sensorModel.js
+1. Start the model API as described in [backend/README.md](../../backend/README.md).
+2. Copy `.env.example` to `.env`. Set `EXPO_PUBLIC_GOOGLE_MAPS_KEY` and `EXPO_PUBLIC_API_URL`.
+   - Web on the same computer: `http://localhost:8000`
+   - Physical phone: use the computer's LAN IP, for example `http://192.168.1.20:8000`
+3. Enable Google Directions API and Maps JavaScript API for web. Native builds also require Maps SDK keys in `app.json`.
+4. Run the app:
+
+```powershell
+npx expo start --web
+```
+
+For a native development build, use `npx expo run:android` or `npx expo run:ios`; Expo Go is not supported.
+
+## Model flow
+
+- Route options are fetched from Google Maps. The app sends route-segment features (not coordinates) to the backend road model, then ranks predicted risks for Fastest, Balanced, and Calmest.
+- The app sends each five-second phone-motion window to the backend sensor model. The client keeps the returned rolling context for the next prediction.
+- The backend does not persist prediction requests. Sensor readings are sent to the configured model API.
+- Both models are experimental and currently trained on synthetic data; real-world accuracy has not been established.
 
 ## Layout
-- src/core/  shared logic, no UI (risk model, route candidates, profile, sensors, hooks)
-- src/ui/    screens and components (RouteMap has .native.js and .web.js versions)
-- src/web/   web-only Google Maps loader
 
-## Models, accounts and privacy (added)
-- `src/models/*.json`: trained sensor and road models (from `../backend`, run `./scripts/build_models.sh`). Newer models are downloaded from the backend when signed in.
-- `src/core/sensorFeatures.js`, `treeModel.js`, `roadFeatures.js`: on-device feature extraction and model evaluation. `node scripts/parity.mjs` checks they match Python.
-- `src/core/api.js`, `sync.js`, `consent.js`, `windowLog.js`, `ui/SignIn.js`, `ui/PrivacyCard.js`: optional Google sign-in, backup, and opt-in sharing. Everything is off until the rider turns it on.
-- Extra packages: `npx expo install expo-auth-session expo-web-browser expo-crypto`
-- `.env`: copy `.env.example` (adds `EXPO_PUBLIC_API_URL` and the Google client IDs). Restrict the Maps key: `EXPO_PUBLIC_*` values are bundled into the app.
+- `src/core/` contains route planning, model API calls, sensor handling, and shared logic.
+- `src/ui/` contains the app components.
+- `src/web/` contains the web-only Google Maps loader.

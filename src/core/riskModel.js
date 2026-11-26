@@ -1,11 +1,5 @@
 import { angleDiff, distance, heading } from "./geo";
-import { personalize } from "./profile";
-import { fetchElevations } from "./elevation";
-import { markHazards } from "./hazards";
-import { adjust } from "./learning";
-import { predictTrees } from "./treeModel";
-import { roadVec } from "./roadFeatures";
-import { getModel } from "./modelStore";
+import { predictRoadRisks } from "./modelApi";
 
 // A "normalized route" (what routes.native.js / routes.web.js return):
 // { summary, duration, distance, steps: [{ coords: [{latitude, longitude}], maneuver }] }
@@ -52,49 +46,6 @@ export function segmentRoute(route, targetM = 150) {
   return segments;
 }
 
-// ---------------------------------------------------------------------------
-// Road risk. Input: array of feature objects. Output: array of { score: 0..1, reason }, same order.
-// Uses the trained model (backend/ml/road_risk.py, shipped as src/models/road_model.json, updated over the
-// air after retraining). The hand-written rule below still supplies the human-readable reason and is the
-// fallback if no model is available.
-// ---------------------------------------------------------------------------
-export async function predictRisk(featuresList) {
-  const m = getModel("road");
-  return featuresList.map((f) => {
-    const h = heuristic(f);
-    if (!m) return h;
-    const score = Math.min(1, Math.max(0, predictTrees(m, roadVec(f))));
-    return { score, reason: score < 0.2 ? "smooth" : h.reason };
-  });
-}
-
-function heuristic(f) {
-  const curvePer100m = (f.totalTurnDeg / Math.max(f.lengthM, 1)) * 100;
-  // Sideways acceleration (m/s^2) = speed^2 * curvature: fast bends hurt, slow ones less so.
-  const v = (f.speedKph ?? 40) / 3.6;
-  const aLat = (v * v * ((f.totalTurnDeg * Math.PI) / 180)) / Math.max(f.lengthM, 1);
-  let score = 0.8 * (0.4 * Math.min(1, curvePer100m / 45) + 0.6 * Math.min(1, aLat / 3));
-  const reasons = [];
-  if (curvePer100m > 20) reasons.push("winding road");
-  if (aLat > 1.5) reasons.push("fast bend");
-  else if (f.maxTurnDeg > 40) reasons.push("sharp bend");
-  if (Math.abs(f.gradePct || 0) > 6) { score += 0.1; reasons.push("steep hill"); }
-  if (f.construction) { score += 0.2; reasons.push("roadworks reported"); }
-
-  const bonus = {
-    "roundabout-left": 0.35, "roundabout-right": 0.35,
-    "uturn-left": 0.4, "uturn-right": 0.4,
-    "ramp-left": 0.25, "ramp-right": 0.25,
-    "fork-left": 0.15, "fork-right": 0.15,
-    "turn-sharp-left": 0.2, "turn-sharp-right": 0.2,
-  }[f.maneuver];
-  if (bonus) {
-    score += bonus;
-    reasons.push(f.maneuver.split("-")[0].replace("uturn", "U-turn"));
-  }
-  return { score: Math.min(1, score), reason: reasons.join(", ") || "smooth" };
-}
-
 export const riskLevel = (s) => (s < 0.35 ? "low" : s < 0.65 ? "medium" : "high");
 
 // Comfort presets. lambda = minutes you'd trade to avoid 1 km of fully
@@ -105,29 +56,16 @@ export const PRESETS = {
   calm: { label: "Calmest", lambda: 40 },
 };
 
-// Segment + score one route per entry. `discomfort` = sum(score^2 * km),
-// squared so a few awful spots count more than lots of mild ones.
-// Slope per segment from the Elevation API (skipped on very long routes or if unavailable).
-async function addTerrain(segs) {
-  if (segs.length > 480) return;
-  const pts = [...segs.map((s) => s.coords[0]), segs[segs.length - 1].coords.slice(-1)[0]];
-  const el = await fetchElevations(pts).catch(() => null);
-  if (!el || el.length !== pts.length) return;
-  segs.forEach((s, i) => { s.features.gradePct = ((el[i + 1] - el[i]) / Math.max(s.features.lengthM, 1)) * 100; });
-}
-
-export async function scoreRoutes(rawRoutes, profile, hazards = []) {
+// Segment and score routes. A few severe stretches weigh more than many mild ones.
+export async function scoreRoutes(rawRoutes) {
   const scored = [];
   for (const r of rawRoutes) {
     const segs = segmentRoute(r);
     if (!segs.length) continue;
-    markHazards(segs, hazards);
-    await addTerrain(segs);
-    const preds = await predictRisk(segs.map((s) => s.features));
-    const segments = segs.map((s, i) => {
-      const p = personalize(adjust(preds[i].score, s.features), s.features, profile);
-      return { ...s, score: p.score, reason: preds[i].reason + (p.note ? ` · ${p.note}` : ""), level: riskLevel(p.score) };
-    });
+    const scores = await predictRoadRisks(segs.map((s) => s.features));
+    const segments = segs.map((s, i) => ({
+      ...s, score: scores[i], reason: "ML-estimated risk", level: riskLevel(scores[i]),
+    }));
     const total = segments.reduce((a, s) => a + s.features.lengthM, 0) || 1;
     scored.push({
       segments,

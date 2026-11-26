@@ -43,16 +43,3 @@ export function decodePolyline(str) {
 }
 
 // Point `meters` away from p along a compass bearing.
-export function destination(p, bearingDeg, meters) {
-  const d = meters / R, b = rad(bearingDeg);
-  const lat1 = rad(p.latitude), lon1 = rad(p.longitude);
-  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b));
-  const lon2 =
-    lon1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
-  return { latitude: deg(lat2), longitude: deg(lon2) };
-}
-
-export const midpoint = (a, b) => ({
-  latitude: (a.latitude + b.latitude) / 2,
-  longitude: (a.longitude + b.longitude) / 2,
-});

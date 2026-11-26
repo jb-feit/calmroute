@@ -1,8 +1,8 @@
 import React, { forwardRef, useImperativeHandle, useRef } from "react";
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import MapView, { Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { COLORS } from "../core/theme";
 
-const RouteMap = forwardRef(function RouteMap({ routes, selected, onSelect, events = [] }, ref) {
+const RouteMap = forwardRef(function RouteMap({ routes, selected, onSelect }, ref) {
   const map = useRef(null);
   useImperativeHandle(ref, () => ({
     fit(coords, pad) {
@@ -26,10 +26,6 @@ const RouteMap = forwardRef(function RouteMap({ routes, selected, onSelect, even
           strokeColor={COLORS[s.level]} strokeWidth={7}
           lineDashPattern={s.level === "high" ? [1, 8] : undefined}
           lineCap={s.level === "high" ? "round" : "butt"} />
-      ))}
-      {events.filter((e) => e.position).map((e) => (
-        <Marker key={e.id} coordinate={e.position} title="Detected here"
-          pinColor={e.level === "high" ? COLORS.high : COLORS.medium} />
       ))}
     </MapView>
   );

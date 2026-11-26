@@ -4,14 +4,17 @@ import { COLORS } from "../core/theme";
 
 const ll = (c) => ({ lat: c.latitude, lng: c.longitude });
 
-const RouteMap = forwardRef(function RouteMap({ routes, selected, onSelect, events = [] }, ref) {
+const RouteMap = forwardRef(function RouteMap({ routes, selected, onSelect }, ref) {
   const el = useRef(null);
   const map = useRef(null);
   const lines = useRef([]);
   const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    let active = true;
     loadGoogle().then((g) => {
+      if (!active || !el.current) return;
       map.current = new g.maps.Map(el.current, {
         center: { lat: 37.78, lng: -122.42 },
         zoom: 11,
@@ -19,7 +22,10 @@ const RouteMap = forwardRef(function RouteMap({ routes, selected, onSelect, even
         mapTypeControl: false,
       });
       setReady(true);
+    }).catch((loadError) => {
+      if (active) setError(String(loadError.message || loadError));
     });
+    return () => { active = false; };
   }, []);
 
   useImperativeHandle(ref, () => ({
@@ -65,19 +71,11 @@ const RouteMap = forwardRef(function RouteMap({ routes, selected, onSelect, even
     });
   }, [ready, routes, selected]);
 
-  const pins = useRef([]);
-  useEffect(() => {
-    if (!ready) return;
-    const g = window.google;
-    pins.current.forEach((m) => m.setMap(null));
-    pins.current = events.filter((e) => e.position).map((e) => new g.maps.Marker({
-      map: map.current, position: ll(e.position), title: "Detected here",
-      icon: { path: g.maps.SymbolPath.CIRCLE, scale: 9, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2,
-              fillColor: e.level === "high" ? COLORS.high : COLORS.medium },
-    }));
-  }, [ready, events]);
-
-  return <div ref={el} style={{ width: "100%", height: "100%", minHeight: 300 }} />;
+  return (
+    <div ref={el} style={{ width: "100%", height: "100%", minHeight: 300 }}>
+      {error ? <div role="alert" style={{ padding: 16, color: "#B3261E" }}>{error}</div> : null}
+    </div>
+  );
 });
 
 export default RouteMap;
